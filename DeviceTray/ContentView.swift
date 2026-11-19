@@ -118,6 +118,7 @@ private struct SimulatorRow: View {
 
     @State private var showsLinkField = false
     @State private var showsPushFields = false
+    @State private var showsLocationFields = false
     @State private var link = ""
 
     var body: some View {
@@ -149,6 +150,13 @@ private struct SimulatorRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Send a push notification")
+                    Button {
+                        showsLocationFields.toggle()
+                    } label: {
+                        Image(systemName: "location")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Set or clear the location")
                 }
                 Button(simulator.isBooted ? "Shut Down" : "Boot") {
                     Task {
@@ -178,6 +186,29 @@ private struct SimulatorRow: View {
                 pushFields
                     .padding(.leading, 14)
             }
+            if simulator.isBooted && showsLocationFields {
+                locationFields
+                    .padding(.leading, 14)
+            }
+        }
+    }
+
+    private var locationFields: some View {
+        HStack(spacing: 6) {
+            TextField("Latitude", text: $model.locationLatitude)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit(setLocation)
+            TextField("Longitude", text: $model.locationLongitude)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit(setLocation)
+            Button("Set", action: setLocation)
+                .controlSize(.small)
+                .disabled(model.isBusy(simulator))
+            Button("Clear", action: clearLocation)
+                .controlSize(.small)
+                .disabled(model.isBusy(simulator))
         }
     }
 
@@ -214,6 +245,14 @@ private struct SimulatorRow: View {
 
     private func openLink() {
         Task { await model.openLink(link, on: simulator) }
+    }
+
+    private func setLocation() {
+        Task { await model.setLocation(on: simulator) }
+    }
+
+    private func clearLocation() {
+        Task { await model.clearLocation(on: simulator) }
     }
 
     private func sendPush() {

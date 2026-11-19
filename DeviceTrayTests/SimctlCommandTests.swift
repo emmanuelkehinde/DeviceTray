@@ -32,4 +32,20 @@ final class SimctlCommandTests: XCTestCase {
             SimctlCommand.push(udid: udid, bundleID: nil, payload: payload).arguments,
             ["simctl", "push", udid, "/tmp/push.json"])
     }
+
+    func testSetLocationArguments() {
+        XCTAssertEqual(
+            SimctlCommand.setLocation(udid: udid, latitude: 37.7749, longitude: -122.4194).arguments,
+            ["simctl", "location", udid, "set", "37.7749,-122.4194"])
+    }
+
+    func testSetLocationArgumentsAvoidExponentForms() {
+        XCTAssertEqual(
+            SimctlCommand.setLocation(udid: udid, latitude: 0.00001, longitude: 180).arguments,
+            ["simctl", "location", udid, "set", "0.00001,180"])
+    }
+
+    func testClearLocationArguments() {
+        XCTAssertEqual(SimctlCommand.clearLocation(udid: udid).arguments, ["simctl", "location", udid, "clear"])
+    }
 }

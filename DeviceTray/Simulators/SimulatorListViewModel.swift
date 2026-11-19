@@ -25,6 +25,15 @@ final class SimulatorListViewModel {
         didSet { defaults.set(pushBundleID, forKey: DefaultsKey.pushBundleID) }
     }
 
+    /// The last latitude typed for a simulated location, kept in UserDefaults.
+    var locationLatitude: String {
+        didSet { defaults.set(locationLatitude, forKey: DefaultsKey.locationLatitude) }
+    }
+    /// The last longitude typed for a simulated location, kept in UserDefaults.
+    var locationLongitude: String {
+        didSet { defaults.set(locationLongitude, forKey: DefaultsKey.locationLongitude) }
+    }
+
     @ObservationIgnored private let runner: any SimctlRunning
     @ObservationIgnored private let openSimulatorApp: @MainActor () -> Void
     @ObservationIgnored private let defaults: UserDefaults
@@ -32,6 +41,8 @@ final class SimulatorListViewModel {
     enum DefaultsKey {
         static let pushPayloadPath = "pushPayloadPath"
         static let pushBundleID = "pushBundleID"
+        static let locationLatitude = "locationLatitude"
+        static let locationLongitude = "locationLongitude"
     }
 
     init(
@@ -44,6 +55,8 @@ final class SimulatorListViewModel {
         self.defaults = defaults
         pushPayloadPath = defaults.string(forKey: DefaultsKey.pushPayloadPath) ?? ""
         pushBundleID = defaults.string(forKey: DefaultsKey.pushBundleID) ?? ""
+        locationLatitude = defaults.string(forKey: DefaultsKey.locationLatitude) ?? ""
+        locationLongitude = defaults.string(forKey: DefaultsKey.locationLongitude) ?? ""
     }
 
     /// Loads the simulator list. Does nothing if a load is already running.
@@ -121,6 +134,47 @@ final class SimulatorListViewModel {
         // A push does not change the list, so skip the reload.
         guard await perform(command, on: simulator, verb: verb, refreshAfter: false) else { return false }
         actionSuccessMessage = "Sent \(notification.payloadURL.lastPathComponent) to \(simulator.name)."
+        return true
+    }
+
+    /// Sets a booted simulator's location to `locationLatitude` and
+    /// `locationLongitude` with `simctl location set`. Returns true if simctl set it.
+    @discardableResult
+    func setLocation(on simulator: Simulator) async -> Bool {
+        let verb = "set the location on"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        let coordinate: SimulatorCoordinate
+        do {
+            coordinate = try SimulatorLocation.coordinate(latitude: locationLatitude, longitude: locationLongitude)
+        } catch {
+            showActionError(error.localizedDescription)
+            return false
+        }
+        let command = SimctlCommand.setLocation(
+            udid: simulator.udid, latitude: coordinate.latitude, longitude: coordinate.longitude)
+        // A location does not change the list, so skip the reload.
+        guard await perform(command, on: simulator, verb: verb, refreshAfter: false) else { return false }
+        actionSuccessMessage =
+            "Set the location of \(simulator.name) to \(SimulatorLocation.format(coordinate.latitude)), "
+            + "\(SimulatorLocation.format(coordinate.longitude))."
+        return true
+    }
+
+    /// Clears a booted simulator's simulated location with `simctl location clear`.
+    /// Returns true if simctl cleared it.
+    @discardableResult
+    func clearLocation(on simulator: Simulator) async -> Bool {
+        let verb = "clear the location on"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        guard await perform(.clearLocation(udid: simulator.udid), on: simulator, verb: verb, refreshAfter: false)
+        else { return false }
+        actionSuccessMessage = "Cleared the location of \(simulator.name)."
         return true
     }
 

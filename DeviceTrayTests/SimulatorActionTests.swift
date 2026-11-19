@@ -386,3 +386,133 @@ final class SendPushActionTests: XCTestCase {
         XCTAssertEqual(second.pushBundleID, "com.example.shop")
     }
 }
+
+@MainActor
+final class SimulatorLocationActionTests: XCTestCase {
+    private let shutDownPhone = Simulator(
+        name: "iPhone 15 Pro", udid: "B3E8F1A4-62C7-4D09-9A5B-0C1D2E3F4A51", state: "Shutdown", isAvailable: true)
+    private let bootedPad = Simulator(
+        name: "iPad Pro 11-inch", udid: "C94D2B67-1E3A-45F8-B7C0-8A9D6E5F4B32", state: "Booted", isAvailable: true)
+
+    private let suiteName = "SimulatorLocationActionTests-\(UUID().uuidString)"
+    private lazy var defaults = UserDefaults(suiteName: suiteName)!
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private func makeModel(_ runner: RecordingRunner) -> SimulatorListViewModel {
+        SimulatorListViewModel(runner: runner, openSimulatorApp: {}, defaults: defaults)
+    }
+
+    func testSetsLocationWithoutReloadingList() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+        model.locationLatitude = "37.7749"
+        model.locationLongitude = " -122.4194 "
+
+        let didSet = await model.setLocation(on: bootedPad)
+
+        XCTAssertTrue(didSet)
+        let commands = await runner.commands
+        let listCalls = await runner.listCalls
+        XCTAssertEqual(commands, [.setLocation(udid: bootedPad.udid, latitude: 37.7749, longitude: -122.4194)])
+        XCTAssertEqual(listCalls, 0)
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(model.actionSuccessMessage, "Set the location of iPad Pro 11-inch to 37.7749, -122.4194.")
+        XCTAssertFalse(model.isBusy(bootedPad))
+    }
+
+    func testOutOfRangeLatitudeShowsErrorAndRunsNothing() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+        model.locationLatitude = "91"
+        model.locationLongitude = "10"
+
+        let didSet = await model.setLocation(on: bootedPad)
+
+        XCTAssertFalse(didSet)
+        let commands = await runner.commands
+        XCTAssertTrue(commands.isEmpty)
+        XCTAssertEqual(model.actionErrorMessage, SimulatorLocationError.latitudeOutOfRange.localizedDescription)
+        XCTAssertNil(model.actionSuccessMessage)
+    }
+
+    func testSetOnShutDownSimulatorIsRejected() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+        model.locationLatitude = "10"
+        model.locationLongitude = "20"
+
+        let didSet = await model.setLocation(on: shutDownPhone)
+
+        XCTAssertFalse(didSet)
+        let commands = await runner.commands
+        XCTAssertTrue(commands.isEmpty)
+        XCTAssertEqual(model.actionErrorMessage, "Could not set the location on iPhone 15 Pro. Boot it first.")
+    }
+
+    func testSetFailureShowsError() async throws {
+        let failure = SimctlError.failed(status: 1, message: "Unable to set location")
+        let model = makeModel(RecordingRunner(listData: Data(), performError: failure))
+        model.locationLatitude = "10"
+        model.locationLongitude = "20"
+
+        let didSet = await model.setLocation(on: bootedPad)
+
+        XCTAssertFalse(didSet)
+        let message = try XCTUnwrap(model.actionErrorMessage)
+        XCTAssertTrue(message.hasPrefix("Could not set the location on iPad Pro 11-inch."))
+        XCTAssertTrue(message.contains("Unable to set location"))
+        XCTAssertNil(model.actionSuccessMessage)
+    }
+
+    func testClearsLocation() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let cleared = await model.clearLocation(on: bootedPad)
+
+        XCTAssertTrue(cleared)
+        let commands = await runner.commands
+        XCTAssertEqual(commands, [.clearLocation(udid: bootedPad.udid)])
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(model.actionSuccessMessage, "Cleared the location of iPad Pro 11-inch.")
+    }
+
+    func testClearOnShutDownSimulatorIsRejected() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let cleared = await model.clearLocation(on: shutDownPhone)
+
+        XCTAssertFalse(cleared)
+        let commands = await runner.commands
+        XCTAssertTrue(commands.isEmpty)
+        XCTAssertEqual(model.actionErrorMessage, "Could not clear the location on iPhone 15 Pro. Boot it first.")
+    }
+
+    func testClearFailureShowsError() async {
+        let failure = SimctlError.failed(status: 1, message: "nope")
+        let model = makeModel(RecordingRunner(listData: Data(), performError: failure))
+
+        let cleared = await model.clearLocation(on: bootedPad)
+
+        XCTAssertFalse(cleared)
+        XCTAssertTrue(model.actionErrorMessage?.hasPrefix("Could not clear the location on iPad Pro 11-inch.") == true)
+        XCTAssertNil(model.actionSuccessMessage)
+    }
+
+    func testRemembersCoordinates() {
+        let first = makeModel(RecordingRunner(listData: Data()))
+        XCTAssertEqual(first.locationLatitude, "")
+        XCTAssertEqual(first.locationLongitude, "")
+
+        first.locationLatitude = "51.5072"
+        first.locationLongitude = "-0.1276"
+
+        let second = makeModel(RecordingRunner(listData: Data()))
+        XCTAssertEqual(second.locationLatitude, "51.5072")
+        XCTAssertEqual(second.locationLongitude, "-0.1276")
+    }
+}

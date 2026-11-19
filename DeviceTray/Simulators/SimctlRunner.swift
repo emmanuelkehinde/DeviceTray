@@ -7,6 +7,8 @@ enum SimctlCommand: Equatable, Sendable {
     case openURL(udid: String, url: URL)
     /// With a nil bundle ID, simctl reads "Simulator Target Bundle" from the payload.
     case push(udid: String, bundleID: String?, payload: URL)
+    case setLocation(udid: String, latitude: Double, longitude: Double)
+    case clearLocation(udid: String)
 
     /// Arguments passed to `xcrun`.
     var arguments: [String] {
@@ -19,6 +21,10 @@ enum SimctlCommand: Equatable, Sendable {
             return ["simctl", "openurl", udid, url.absoluteString]
         case .push(let udid, let bundleID, let payload):
             return ["simctl", "push", udid] + (bundleID.map { [$0] } ?? []) + [payload.path]
+        case .setLocation(let udid, let latitude, let longitude):
+            return ["simctl", "location", udid, "set", "\(SimulatorLocation.format(latitude)),\(SimulatorLocation.format(longitude))"]
+        case .clearLocation(let udid):
+            return ["simctl", "location", udid, "clear"]
         }
     }
 }
