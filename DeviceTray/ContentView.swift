@@ -157,6 +157,7 @@ private struct SimulatorRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Set or clear the location")
+                    screenshotMenu
                 }
                 Button(simulator.isBooted ? "Shut Down" : "Boot") {
                     Task {
@@ -191,6 +192,26 @@ private struct SimulatorRow: View {
                     .padding(.leading, 14)
             }
         }
+    }
+
+    private var screenshotMenu: some View {
+        Menu {
+            Button("Copy to Clipboard") {
+                Task { await model.copyScreenshot(of: simulator) }
+            }
+            Button("Save to \(URL(fileURLWithPath: model.screenshotFolderPath).lastPathComponent)") {
+                Task { await model.saveScreenshot(of: simulator) }
+            }
+            Divider()
+            Button("Choose Folder…", action: chooseScreenshotFolder)
+        } label: {
+            Image(systemName: "camera")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(model.isBusy(simulator))
+        .help("Take a screenshot")
     }
 
     private var locationFields: some View {
@@ -257,6 +278,21 @@ private struct SimulatorRow: View {
 
     private func sendPush() {
         Task { await model.sendPush(to: simulator) }
+    }
+
+    private func chooseScreenshotFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a folder for screenshots"
+        panel.prompt = "Choose"
+        panel.directoryURL = URL(fileURLWithPath: model.screenshotFolderPath, isDirectory: true)
+        NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url {
+            model.screenshotFolderPath = url.path
+        }
     }
 
     private func choosePayload() {

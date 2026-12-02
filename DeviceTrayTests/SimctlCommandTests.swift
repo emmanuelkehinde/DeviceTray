@@ -48,4 +48,11 @@ final class SimctlCommandTests: XCTestCase {
     func testClearLocationArguments() {
         XCTAssertEqual(SimctlCommand.clearLocation(udid: udid).arguments, ["simctl", "location", udid, "clear"])
     }
+
+    func testScreenshotArguments() {
+        let path = URL(fileURLWithPath: "/Users/me/Desktop/DeviceTray 2026-12-02 at 14.05.33.png")
+        XCTAssertEqual(
+            SimctlCommand.screenshot(udid: udid, path: path).arguments,
+            ["simctl", "io", udid, "screenshot", "--type=png", "/Users/me/Desktop/DeviceTray 2026-12-02 at 14.05.33.png"])
+    }
 }

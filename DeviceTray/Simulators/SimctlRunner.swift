@@ -9,6 +9,8 @@ enum SimctlCommand: Equatable, Sendable {
     case push(udid: String, bundleID: String?, payload: URL)
     case setLocation(udid: String, latitude: Double, longitude: Double)
     case clearLocation(udid: String)
+    /// Writes a PNG of the simulator's screen to `path`.
+    case screenshot(udid: String, path: URL)
 
     /// Arguments passed to `xcrun`.
     var arguments: [String] {
@@ -25,6 +27,8 @@ enum SimctlCommand: Equatable, Sendable {
             return ["simctl", "location", udid, "set", "\(SimulatorLocation.format(latitude)),\(SimulatorLocation.format(longitude))"]
         case .clearLocation(let udid):
             return ["simctl", "location", udid, "clear"]
+        case .screenshot(let udid, let path):
+            return ["simctl", "io", udid, "screenshot", "--type=png", path.path]
         }
     }
 }

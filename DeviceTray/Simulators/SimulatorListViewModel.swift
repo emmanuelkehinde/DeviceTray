@@ -34,29 +34,45 @@ final class SimulatorListViewModel {
         didSet { defaults.set(locationLongitude, forKey: DefaultsKey.locationLongitude) }
     }
 
+    /// The folder screenshots are saved to, kept in UserDefaults. Starts as the Desktop.
+    var screenshotFolderPath: String {
+        didSet { defaults.set(screenshotFolderPath, forKey: DefaultsKey.screenshotFolderPath) }
+    }
+
     @ObservationIgnored private let runner: any SimctlRunning
     @ObservationIgnored private let openSimulatorApp: @MainActor () -> Void
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let pasteboard: any ImagePasteboard
+    @ObservationIgnored private let files: any ScreenshotFileSystem
+    @ObservationIgnored private let now: () -> Date
 
     enum DefaultsKey {
         static let pushPayloadPath = "pushPayloadPath"
         static let pushBundleID = "pushBundleID"
         static let locationLatitude = "locationLatitude"
         static let locationLongitude = "locationLongitude"
+        static let screenshotFolderPath = "screenshotFolderPath"
     }
 
     init(
         runner: any SimctlRunning = SimctlRunner(),
         openSimulatorApp: @escaping @MainActor () -> Void = SimulatorApp.open,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        pasteboard: any ImagePasteboard = SystemPasteboard(),
+        files: any ScreenshotFileSystem = DiskScreenshotFileSystem(),
+        now: @escaping () -> Date = Date.init
     ) {
         self.runner = runner
         self.openSimulatorApp = openSimulatorApp
         self.defaults = defaults
+        self.pasteboard = pasteboard
+        self.files = files
+        self.now = now
         pushPayloadPath = defaults.string(forKey: DefaultsKey.pushPayloadPath) ?? ""
         pushBundleID = defaults.string(forKey: DefaultsKey.pushBundleID) ?? ""
         locationLatitude = defaults.string(forKey: DefaultsKey.locationLatitude) ?? ""
         locationLongitude = defaults.string(forKey: DefaultsKey.locationLongitude) ?? ""
+        screenshotFolderPath = defaults.string(forKey: DefaultsKey.screenshotFolderPath) ?? files.defaultFolder.path
     }
 
     /// Loads the simulator list. Does nothing if a load is already running.
@@ -175,6 +191,61 @@ final class SimulatorListViewModel {
         guard await perform(.clearLocation(udid: simulator.udid), on: simulator, verb: verb, refreshAfter: false)
         else { return false }
         actionSuccessMessage = "Cleared the location of \(simulator.name)."
+        return true
+    }
+
+    /// Takes a screenshot of a booted simulator and puts it on the clipboard.
+    /// simctl writes the PNG to a temporary file, which is deleted afterwards.
+    /// Returns true if the image is on the clipboard.
+    @discardableResult
+    func copyScreenshot(of simulator: Simulator) async -> Bool {
+        let verb = "copy a screenshot of"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        let file = files.temporaryFileURL()
+        defer { files.removeItem(at: file) }
+        // A screenshot does not change the list, so skip the reload.
+        guard await perform(.screenshot(udid: simulator.udid, path: file), on: simulator, verb: verb, refreshAfter: false)
+        else { return false }
+        guard let image = files.loadImage(at: file) else {
+            showActionError("Could not \(verb) \(simulator.name). simctl did not produce a readable image.")
+            return false
+        }
+        guard pasteboard.copy(image) else {
+            showActionError("Could not \(verb) \(simulator.name). The clipboard did not accept the image.")
+            return false
+        }
+        actionSuccessMessage = "Copied a screenshot of \(simulator.name) to the clipboard."
+        return true
+    }
+
+    /// Takes a screenshot of a booted simulator and saves it in
+    /// `screenshotFolderPath` as `DeviceTray <date> at <time>.png`. An existing
+    /// file is never overwritten. Returns true if simctl saved it.
+    @discardableResult
+    func saveScreenshot(of simulator: Simulator) async -> Bool {
+        let verb = "save a screenshot of"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        let folder = URL(fileURLWithPath: screenshotFolderPath, isDirectory: true)
+        guard files.isDirectory(folder) else {
+            showActionError("Could not \(verb) \(simulator.name). The folder \(screenshotFolderPath) does not exist.")
+            return false
+        }
+        let date = now()
+        var number = 1
+        var file = folder.appendingPathComponent(ScreenshotFileName.name(for: date, number: number))
+        while files.fileExists(file) {
+            number += 1
+            file = folder.appendingPathComponent(ScreenshotFileName.name(for: date, number: number))
+        }
+        guard await perform(.screenshot(udid: simulator.udid, path: file), on: simulator, verb: verb, refreshAfter: false)
+        else { return false }
+        actionSuccessMessage = "Saved \(file.lastPathComponent) to \(folder.lastPathComponent)."
         return true
     }
 
