@@ -8,7 +8,7 @@
 - [x] Send a push notification from a saved JSON payload.
 - [x] Set or clear a simulated location.
 - [x] Take a screenshot and copy it to the clipboard or save it to a folder.
-- [ ] Override the status bar for clean screenshots (time, battery, signal).
+- [x] Override the status bar for clean screenshots (time, battery, signal).
 
 ## 0.2.0: Android emulators
 

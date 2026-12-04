@@ -119,6 +119,7 @@ private struct SimulatorRow: View {
     @State private var showsLinkField = false
     @State private var showsPushFields = false
     @State private var showsLocationFields = false
+    @State private var showsStatusBarFields = false
     @State private var link = ""
 
     var body: some View {
@@ -157,6 +158,13 @@ private struct SimulatorRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Set or clear the location")
+                    Button {
+                        showsStatusBarFields.toggle()
+                    } label: {
+                        Image(systemName: "battery.100")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Set or clear a clean status bar")
                     screenshotMenu
                 }
                 Button(simulator.isBooted ? "Shut Down" : "Boot") {
@@ -191,6 +199,10 @@ private struct SimulatorRow: View {
                 locationFields
                     .padding(.leading, 14)
             }
+            if simulator.isBooted && showsStatusBarFields {
+                statusBarFields
+                    .padding(.leading, 14)
+            }
         }
     }
 
@@ -212,6 +224,17 @@ private struct SimulatorRow: View {
         .fixedSize()
         .disabled(model.isBusy(simulator))
         .help("Take a screenshot")
+    }
+
+    private var statusBarFields: some View {
+        HStack(spacing: 6) {
+            Button("Clean status bar", action: applyCleanStatusBar)
+                .controlSize(.small)
+                .disabled(model.isBusy(simulator))
+            Button("Clear", action: clearStatusBar)
+                .controlSize(.small)
+                .disabled(model.isBusy(simulator))
+        }
     }
 
     private var locationFields: some View {
@@ -274,6 +297,14 @@ private struct SimulatorRow: View {
 
     private func clearLocation() {
         Task { await model.clearLocation(on: simulator) }
+    }
+
+    private func applyCleanStatusBar() {
+        Task { await model.applyCleanStatusBar(on: simulator) }
+    }
+
+    private func clearStatusBar() {
+        Task { await model.clearStatusBar(on: simulator) }
     }
 
     private func sendPush() {

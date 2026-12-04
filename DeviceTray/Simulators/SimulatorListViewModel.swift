@@ -249,6 +249,37 @@ final class SimulatorListViewModel {
         return true
     }
 
+    /// Overrides a booted simulator's status bar with `StatusBarOverride.clean`
+    /// using `simctl status_bar override`. Returns true if simctl applied it.
+    @discardableResult
+    func applyCleanStatusBar(on simulator: Simulator) async -> Bool {
+        let verb = "clean the status bar on"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        let command = SimctlCommand.overrideStatusBar(udid: simulator.udid, values: .clean)
+        // The status bar does not change the list, so skip the reload.
+        guard await perform(command, on: simulator, verb: verb, refreshAfter: false) else { return false }
+        actionSuccessMessage = "Cleaned the status bar of \(simulator.name)."
+        return true
+    }
+
+    /// Removes a booted simulator's status bar overrides with `simctl status_bar clear`.
+    /// Returns true if simctl cleared them.
+    @discardableResult
+    func clearStatusBar(on simulator: Simulator) async -> Bool {
+        let verb = "clear the status bar on"
+        guard simulator.isBooted else {
+            showActionError("Could not \(verb) \(simulator.name). Boot it first.")
+            return false
+        }
+        guard await perform(.clearStatusBar(udid: simulator.udid), on: simulator, verb: verb, refreshAfter: false)
+        else { return false }
+        actionSuccessMessage = "Cleared the status bar of \(simulator.name)."
+        return true
+    }
+
     func dismissActionError() {
         actionErrorMessage = nil
     }

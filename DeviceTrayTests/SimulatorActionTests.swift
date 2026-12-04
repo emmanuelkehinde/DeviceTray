@@ -516,3 +516,114 @@ final class SimulatorLocationActionTests: XCTestCase {
         XCTAssertEqual(second.locationLongitude, "-0.1276")
     }
 }
+
+@MainActor
+final class SimulatorStatusBarActionTests: XCTestCase {
+    private let shutDownPhone = Simulator(
+        name: "iPhone 15 Pro", udid: "B3E8F1A4-62C7-4D09-9A5B-0C1D2E3F4A51", state: "Shutdown", isAvailable: true)
+    private let bootedPad = Simulator(
+        name: "iPad Pro 11-inch", udid: "C94D2B67-1E3A-45F8-B7C0-8A9D6E5F4B32", state: "Booted", isAvailable: true)
+
+    private let suiteName = "SimulatorStatusBarActionTests-\(UUID().uuidString)"
+    private lazy var defaults = UserDefaults(suiteName: suiteName)!
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private func makeModel(_ runner: RecordingRunner) -> SimulatorListViewModel {
+        SimulatorListViewModel(runner: runner, openSimulatorApp: {}, defaults: defaults)
+    }
+
+    func testAppliesCleanStatusBarWithoutReloadingList() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let applied = await model.applyCleanStatusBar(on: bootedPad)
+
+        XCTAssertTrue(applied)
+        let commands = await runner.commands
+        let listCalls = await runner.listCalls
+        XCTAssertEqual(commands, [.overrideStatusBar(udid: bootedPad.udid, values: .clean)])
+        XCTAssertEqual(listCalls, 0)
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(model.actionSuccessMessage, "Cleaned the status bar of iPad Pro 11-inch.")
+        XCTAssertFalse(model.isBusy(bootedPad))
+    }
+
+    func testApplyOnShutDownSimulatorIsRejected() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let applied = await model.applyCleanStatusBar(on: shutDownPhone)
+
+        XCTAssertFalse(applied)
+        let commands = await runner.commands
+        XCTAssertTrue(commands.isEmpty)
+        XCTAssertEqual(model.actionErrorMessage, "Could not clean the status bar on iPhone 15 Pro. Boot it first.")
+        XCTAssertNil(model.actionSuccessMessage)
+    }
+
+    func testApplyFailureShowsError() async throws {
+        let failure = SimctlError.failed(status: 1, message: "Unable to override status bar")
+        let model = makeModel(RecordingRunner(listData: Data(), performError: failure))
+
+        let applied = await model.applyCleanStatusBar(on: bootedPad)
+
+        XCTAssertFalse(applied)
+        let message = try XCTUnwrap(model.actionErrorMessage)
+        XCTAssertTrue(message.hasPrefix("Could not clean the status bar on iPad Pro 11-inch."))
+        XCTAssertTrue(message.contains("Unable to override status bar"))
+        XCTAssertNil(model.actionSuccessMessage)
+        XCTAssertFalse(model.isBusy(bootedPad))
+    }
+
+    func testClearsStatusBar() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let cleared = await model.clearStatusBar(on: bootedPad)
+
+        XCTAssertTrue(cleared)
+        let commands = await runner.commands
+        let listCalls = await runner.listCalls
+        XCTAssertEqual(commands, [.clearStatusBar(udid: bootedPad.udid)])
+        XCTAssertEqual(listCalls, 0)
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(model.actionSuccessMessage, "Cleared the status bar of iPad Pro 11-inch.")
+    }
+
+    func testClearOnShutDownSimulatorIsRejected() async {
+        let runner = RecordingRunner(listData: Data())
+        let model = makeModel(runner)
+
+        let cleared = await model.clearStatusBar(on: shutDownPhone)
+
+        XCTAssertFalse(cleared)
+        let commands = await runner.commands
+        XCTAssertTrue(commands.isEmpty)
+        XCTAssertEqual(model.actionErrorMessage, "Could not clear the status bar on iPhone 15 Pro. Boot it first.")
+    }
+
+    func testClearFailureShowsError() async {
+        let failure = SimctlError.failed(status: 1, message: "nope")
+        let model = makeModel(RecordingRunner(listData: Data(), performError: failure))
+
+        let cleared = await model.clearStatusBar(on: bootedPad)
+
+        XCTAssertFalse(cleared)
+        XCTAssertTrue(model.actionErrorMessage?.hasPrefix("Could not clear the status bar on iPad Pro 11-inch.") == true)
+        XCTAssertNil(model.actionSuccessMessage)
+    }
+
+    func testFailureReplacesEarlierSuccessMessage() async {
+        let model = makeModel(RecordingRunner(listData: Data()))
+        await model.applyCleanStatusBar(on: bootedPad)
+        XCTAssertNotNil(model.actionSuccessMessage)
+
+        await model.clearStatusBar(on: shutDownPhone)
+
+        XCTAssertNil(model.actionSuccessMessage)
+        XCTAssertNotNil(model.actionErrorMessage)
+    }
+}

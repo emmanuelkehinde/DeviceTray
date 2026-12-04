@@ -55,4 +55,41 @@ final class SimctlCommandTests: XCTestCase {
             SimctlCommand.screenshot(udid: udid, path: path).arguments,
             ["simctl", "io", udid, "screenshot", "--type=png", "/Users/me/Desktop/DeviceTray 2026-12-02 at 14.05.33.png"])
     }
+
+    func testOverrideStatusBarArguments() {
+        XCTAssertEqual(
+            SimctlCommand.overrideStatusBar(udid: udid, values: .clean).arguments,
+            [
+                "simctl", "status_bar", udid, "override",
+                "--time", "9:41",
+                "--batteryState", "charged",
+                "--batteryLevel", "100",
+                "--cellularMode", "active",
+                "--cellularBars", "4",
+                "--wifiBars", "3",
+                "--dataNetwork", "wifi",
+            ])
+    }
+
+    func testOverrideStatusBarArgumentsUseCustomValues() {
+        let values = StatusBarOverride(
+            time: "12:00", batteryState: "discharging", batteryLevel: 20, cellularMode: "searching",
+            cellularBars: 1, wifiBars: 0, dataNetwork: "5g")
+        XCTAssertEqual(
+            SimctlCommand.overrideStatusBar(udid: udid, values: values).arguments,
+            [
+                "simctl", "status_bar", udid, "override",
+                "--time", "12:00",
+                "--batteryState", "discharging",
+                "--batteryLevel", "20",
+                "--cellularMode", "searching",
+                "--cellularBars", "1",
+                "--wifiBars", "0",
+                "--dataNetwork", "5g",
+            ])
+    }
+
+    func testClearStatusBarArguments() {
+        XCTAssertEqual(SimctlCommand.clearStatusBar(udid: udid).arguments, ["simctl", "status_bar", udid, "clear"])
+    }
 }

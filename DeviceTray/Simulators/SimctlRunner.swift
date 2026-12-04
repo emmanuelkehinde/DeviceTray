@@ -11,6 +11,10 @@ enum SimctlCommand: Equatable, Sendable {
     case clearLocation(udid: String)
     /// Writes a PNG of the simulator's screen to `path`.
     case screenshot(udid: String, path: URL)
+    /// Replaces the status bar's time, battery and signal with fixed values.
+    case overrideStatusBar(udid: String, values: StatusBarOverride)
+    /// Removes every status bar override.
+    case clearStatusBar(udid: String)
 
     /// Arguments passed to `xcrun`.
     var arguments: [String] {
@@ -29,6 +33,10 @@ enum SimctlCommand: Equatable, Sendable {
             return ["simctl", "location", udid, "clear"]
         case .screenshot(let udid, let path):
             return ["simctl", "io", udid, "screenshot", "--type=png", path.path]
+        case .overrideStatusBar(let udid, let values):
+            return ["simctl", "status_bar", udid, "override"] + values.arguments
+        case .clearStatusBar(let udid):
+            return ["simctl", "status_bar", udid, "clear"]
         }
     }
 }
